@@ -1,0 +1,33 @@
+:root{--g:#006B3C;--a:#20B568;--gl:#E8F8EF;--bg:#F7FAF6;--tx:#1F2937;--mu:#5B6670;--bd:#D4E8DC;--er:#B3261E;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html,body{height:100%;margin:0}*{box-sizing:border-box}
+body{font-family:Inter,system-ui,sans-serif;background:var(--gl);color:var(--tx);font-size:15px;display:flex;justify-content:center;align-items:center}
+button,input,select{font-family:inherit;font-size:inherit}button{cursor:pointer}
+#app{width:100%;max-width:430px;height:100%;max-height:860px;background:var(--bg);display:flex;flex-direction:column;position:relative;overflow:hidden}
+@media(min-width:480px){#app{border-radius:24px;box-shadow:0 8px 30px rgba(0,60,30,.18)}}
+h1,h2,p{margin:0}h2{font-size:16px}
+.h{background:var(--g);color:#fff;padding:20px;display:flex;align-items:center;gap:12px}
+.h h1{font-size:22px;line-height:1.2}.h p{font-size:13px;color:#D6F5E3;margin-top:3px}.h>div:nth-child(2){flex:1}
+.bk{border:1.5px solid #fff;background:none;color:#fff;border-radius:10px;height:40px;padding:0 12px;font-weight:600}
+.av{width:44px;height:44px;border-radius:22px;background:var(--a);color:var(--tx);font-weight:700;display:flex;align-items:center;justify-content:center}
+.b{flex:1;padding:16px 20px;display:flex;flex-direction:column;gap:12px;overflow-y:auto}
+.c{background:#fff;border:1px solid var(--bd);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:6px}
+.m{color:var(--mu);font-size:13px}.r{display:flex;gap:10px}.sb{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.bt{flex:1;min-height:46px;border-radius:12px;border:2px solid var(--g);background:#fff;color:var(--g);font-weight:600;padding:0 12px}
+.bt.f{background:var(--g);color:#fff}.bt.s{min-height:40px;font-size:14px}
+.n{display:flex;background:#fff;border-top:1px solid var(--bd);padding:8px 6px 12px;gap:2px}
+.n button{flex:1;border:0;background:none;font-size:12px;color:var(--mu);padding:10px 0;border-radius:10px}
+.n .on{background:var(--gl);color:var(--g);font-weight:700}
+.in{width:100%;min-height:48px;border:1.5px solid var(--bd);border-radius:12px;background:#fff;padding:0 14px;color:var(--tx)}
+label{font-size:13px;font-weight:600;display:flex;flex-direction:column;gap:6px}
+.tg{background:var(--gl);color:#005A32;font-size:12px;font-weight:600;border-radius:8px;padding:3px 8px;white-space:nowrap}
+.ch{border:1.5px solid var(--bd);background:#fff;color:var(--tx);border-radius:20px;min-height:38px;padding:0 14px;font-weight:600;font-size:13px;white-space:nowrap}
+.ch.on{background:var(--g);border-color:var(--g);color:#fff}.chs{display:flex;gap:8px;overflow-x:auto;flex:none}
+.st{flex:1;align-items:center;padding:12px 6px;text-align:center}.st b{font-size:19px;color:var(--g)}
+.er{color:var(--er);font-size:13px}.ok{background:var(--gl);border-color:var(--a)}
+.ov{position:absolute;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;z-index:5}
+.sh{background:#fff;width:100%;max-height:90%;overflow-y:auto;border-radius:20px 20px 0 0;padding:18px 20px 24px;display:flex;flex-direction:column;gap:10px}
+.toast{position:absolute;left:16px;right:16px;bottom:84px;background:var(--tx);color:#fff;border-radius:10px;padding:12px 14px;font-size:14px;z-index:9}
+.pin{text-align:center;letter-spacing:10px;font-size:22px}
+.db{display:flex;gap:6px;padding:8px 12px;background:#fff;border-bottom:1px solid var(--bd);align-items:center;font-size:12px;color:var(--mu)}.db button{border:1.5px solid var(--bd);background:#fff;border-radius:16px;min-height:34px;padding:0 12px;font-size:12px;font-weight:600;color:var(--tx)}.db .on{background:var(--g);border-color:var(--g);color:#fff}
+.us{background:var(--tx);color:#DFF7E8;font-family:ui-monospace,Menlo,monospace;white-space:pre-wrap;border-radius:12px;padding:16px;min-height:220px;font-size:14px;line-height:1.5}.hx{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--mu);word-break:break-all}
