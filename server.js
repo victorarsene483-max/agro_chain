@@ -14,6 +14,7 @@ if (!SECRET) { console.error('JWT_SECRET must be set in production.'); process.e
 const DEV_OTP = process.env.DEV_OTP ? process.env.DEV_OTP === 'true' : !PROD; // returns the OTP in the API response
 const PORT = process.env.PORT || 3000;
 const USSD_TOKEN = process.env.USSD_TOKEN || '';
+const SMS_READY = !!(process.env.AT_USERNAME && process.env.AT_API_KEY); // Africa's Talking credentials
 
 /* ---------- database ---------- */
 const db = new DatabaseSync(process.env.DB_FILE || path.join(__dirname, 'agrochain.db'));
@@ -48,7 +49,16 @@ const int = (v, min, max) => { const n = Number(v); return Number.isInteger(n) &
 const kes = n => 'KSh ' + Number(n).toLocaleString('en-KE');
 const maskPhone = p => p.slice(0, 2) + '•• ••• ' + p.slice(-3);
 const pub = u => ({ id: u.id, name: u.name, phone: u.phone, county: u.county, role: u.role, language: u.language });
-const sendSms = (phone, msg) => console.log(`[sms] to ${maskPhone(phone)}: ${PROD ? '(hidden)' : msg}`); // plug in Africa's Talking here
+async function sendSms(phone, msg) {
+  if (!SMS_READY) { console.log(`[sms] to ${maskPhone(phone)}: ${PROD ? '(hidden)' : msg}`); return; }
+  const host = process.env.AT_USERNAME === 'sandbox' ? 'api.sandbox.africastalking.com' : 'api.africastalking.com';
+  const r = await fetch(`https://${host}/version1/messaging`, {
+    method: 'POST',
+    headers: { apiKey: process.env.AT_API_KEY, Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ username: process.env.AT_USERNAME, to: '+254' + phone.slice(1), message: msg })
+  });
+  if (!r.ok) { console.error('SMS provider error', r.status); throw new HttpError(502, 'We could not send the SMS. Please try again.'); }
+}
 
 /** Append a block to the hash-chained ledger. Call inside a transaction. */
 function addBlock(type, data) {
@@ -84,7 +94,7 @@ app.use(helmet({
 }));
 app.use(express.json({ limit: '10kb' }));
 app.use(express.urlencoded({ extended: false, limit: '10kb' }));
-const wrap = fn => (req, res, next) => { try { fn(req, res); } catch (e) { next(e); } };
+const wrap = fn => (req, res, next) => { try { const r = fn(req, res); if (r && r.catch) r.catch(next); } catch (e) { next(e); } };
 const apiLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 600, standardHeaders: true, legacyHeaders: false });
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many attempts. Try again later.' } });
 app.use('/api', apiLimiter);
@@ -101,12 +111,15 @@ function auth(req, res, next) {
 const only = role => (req, res, next) => req.user.role === role ? next() : res.status(403).json({ error: `This action is for ${role} accounts.` });
 
 /* ---------- auth (phone + one-time code) ---------- */
-app.post('/api/auth/request-otp', authLimiter, wrap((req, res) => {
+app.post('/api/auth/request-otp', authLimiter, wrap(async (req, res) => {
   const phone = normPhone(req.body.phone);
   if (!phoneOk(phone)) throw new HttpError(400, 'Use a Kenyan number, for example 0712 345 678.');
+  if (!DEV_OTP && !SMS_READY) throw new HttpError(503, 'SMS verification is not set up on this server yet.');
   const prior = db.prepare('SELECT sent_at FROM otps WHERE phone=?').get(phone);
   if (prior && Date.now() - prior.sent_at < 30000) throw new HttpError(429, 'Wait 30 seconds before asking for another code.');
-  if (!db.prepare('SELECT id FROM users WHERE phone=?').get(phone)) {
+  const exists = db.prepare('SELECT id FROM users WHERE phone=?').get(phone);
+  if (req.body.login && !exists) throw new HttpError(404, 'No account found for this number. Create one first.');
+  if (!exists) {
     const name = clean(req.body.name), county = clean(req.body.county);
     if (name.length < 2) throw new HttpError(400, 'Enter your business or buyer name.');
     if (county.length < 2) throw new HttpError(400, 'Enter your location.');
@@ -119,7 +132,7 @@ app.post('/api/auth/request-otp', authLimiter, wrap((req, res) => {
   }
   const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
   db.prepare('INSERT OR REPLACE INTO otps(phone,code_hash,expires_at,attempts,sent_at) VALUES(?,?,?,0,?)').run(phone, sha(code + phone), Date.now() + 5 * 60000, Date.now());
-  sendSms(phone, `Your AgroChain code is ${code}`);
+  try { await sendSms(phone, `Your AgroChain code is ${code}`); } catch (e) { db.prepare('DELETE FROM otps WHERE phone=?').run(phone); throw e; }
   res.json({ ok: true, ...(DEV_OTP ? { devCode: code } : {}) });
 }));
 
@@ -135,7 +148,7 @@ app.post('/api/auth/verify', authLimiter, wrap((req, res) => {
   db.prepare('DELETE FROM otps WHERE phone=?').run(phone);
   const u = db.prepare('SELECT * FROM users WHERE phone=?').get(phone);
   db.prepare('UPDATE users SET verified=1 WHERE id=?').run(u.id);
-  res.json({ token: jwt.sign({ sub: u.id }, SECRET, { expiresIn: '8h' }), user: pub(u) });
+  res.json({ token: jwt.sign({ sub: u.id }, SECRET, { expiresIn: req.body.remember ? '30d' : '8h' }), user: pub(u) });
 }));
 
 /* ---------- profile, listings ---------- */

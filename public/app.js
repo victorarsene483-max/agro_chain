@@ -1,4 +1,3 @@
-
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const K=n=>'KSh '+Number(n).toLocaleString('en-KE');
@@ -14,8 +13,10 @@ const api=async(p,o={})=>{const r=await fetch('/api'+p,{method:o.body?'POST':'GE
 if(!r.ok){const e=new Error(j.error||'Something went wrong. Try again.');e.status=r.status;throw e}return j};
 async function sync(){const[l,b,m]=await Promise.all([api('/listings'),api('/bids'),api('/me')]);S.listings=l;S.bids=b;S.spent=m.spent;S.wallet=m.wallet;if(S.role==='buyer')S.paid=await api('/receipts')}
 async function loadLedger(){S.chain=await api('/ledger')}
-function signOut(){localStorage.removeItem('agrochain_token');location.reload()}
-(async()=>{S.token=localStorage.getItem('agrochain_token')||'';if(!S.token)return;try{const m=await api('/me');S.user=m.user;S.role=m.user.role;S.scr='app';await sync()}catch(e){S.token='';localStorage.removeItem('agrochain_token')}render()})();
+function signOut(){localStorage.removeItem('agrochain_token');sessionStorage.removeItem('agrochain_token');location.reload()}
+S.remember=true;S.f.phone=localStorage.getItem('agrochain_phone')||'';
+if(localStorage.getItem('agrochain_seen'))S.scr='login';
+(async()=>{S.token=localStorage.getItem('agrochain_token')||sessionStorage.getItem('agrochain_token')||'';if(!S.token)return;try{const m=await api('/me');S.user=m.user;S.role=m.user.role;S.scr='app';await sync()}catch(e){S.token='';localStorage.removeItem('agrochain_token');sessionStorage.removeItem('agrochain_token')}render()})();
 
 /* ---------- views ---------- */
 const hd=(t,s,back,av)=>`<div class="h">${back?'<button class="bk" data-a="back">Back</button>':''}<div><h1>${t}</h1><p>${s}</p></div>${av?`<div class="av">${esc(av)}</div>`:''}</div>`;
@@ -29,13 +30,14 @@ ${fld('Business or buyer name','f-name',S.f.name,'FreshKart Nairobi')}${fld('Pho
 <div class="r"><button class="bt ${S.f.role==='farmer'?'':'f'} s" style="border-radius:20px" data-a="rolef" data-v="buyer">Buyer account</button><button class="bt ${S.f.role==='farmer'?'f':''} s" style="border-radius:20px" data-a="rolef" data-v="farmer">Farmer account</button></div>
 ${S.err?`<p class="er" role="alert">${S.err}</p>`:''}<div style="flex:1"></div>
 <button class="bt f" style="flex:none;min-height:52px" data-a="create">Create ${S.f.role} account</button>
-<p class="m" style="text-align:center">No email required. OTP is sent to your phone to finish verification.</p></div>`}
+<p class="m" style="text-align:center">No email required. OTP is sent to your phone to finish verification.</p><button class="bt s" style="flex:none" data-a="tologin">I already have an account</button></div>`}
 
 function otp(){return `${hd('Verify your phone','Enter the 6-digit code')}<div class="b">
 ${S.otp?`<div class="c ok"><b>Message from AgroChain</b><span class="m" style="color:var(--tx)">Your verification code is <b>${S.otp}</b>. Do not share it with anyone.</span></div>`:'<p class="m">We sent a code to your phone by SMS.</p>'}
 <input class="in pin" id="otp" inputmode="numeric" maxlength="6" aria-label="Verification code">${S.err?`<p class="er" role="alert">${S.err}</p>`:''}
-<button class="bt f" style="flex:none;min-height:52px" data-a="verify">Verify and continue</button></div>`}
+<button class="bt f" style="flex:none;min-height:52px" data-a="verify">Verify and continue</button><button class="bt s" style="flex:none" data-a="tologin">Use a different number</button></div>`}
 
+function login(){return `${hd('Sign in','Welcome back')}<div class="b">${fld('Phone number','l-phone',S.f.phone,'0712 345 678','tel')}<label style="flex-direction:row;align-items:center;gap:10px;font-weight:500"><input type="checkbox" id="l-rem" ${S.remember?'checked':''} style="width:20px;height:20px"> Keep me signed in on this device</label>${S.err?`<p class="er" role="alert">${S.err}</p>`:''}<div style="flex:1"></div><button class="bt f" style="flex:none;min-height:52px" data-a="login">Send verification code</button><button class="bt" style="flex:none" data-a="tosignup">Create a new account</button></div>`}
 const stat=(n,l)=>`<div class="c st"><b>${n}</b><span class="m">${l}</span></div>`;
 function home(){const sp=S.spent>=1000?'KSh '+(Math.round(S.spent/100)/10)+'k':K(S.spent);const a=accepted()[0];
 const ini=S.user.name.split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase();
@@ -80,7 +82,7 @@ if(s.t==='add'){h=`<h2>Add listing</h2><label>Crop<input class="in" id="ac" maxl
 return `<div class="ov" data-a="close"><div class="sh" role="dialog">${h}</div></div>`}
 
 function render(){const a=$('#app');let h='';
-if(S.scr==='signup')h=signup();else if(S.scr==='otp')h=otp();else{
+if(S.scr==='signup')h=signup();else if(S.scr==='login')h=login();else if(S.scr==='otp')h=otp();else{
 const f=S.role==='farmer';const v=S.sub?{price,delivery,ledger}[S.sub]():f?fdash():{home,browse,farmers,bids,pay}[S.tab]();h=topBar()+v+(f?'':nav())+sheet()}
 a.innerHTML=h+(S.us?ussdUI():'')+(S.toast?`<div class="toast" role="status">${S.toast}</div>`:'')}
 let tt;const toast=m=>{S.toast=m;render();clearTimeout(tt);tt=setTimeout(()=>{S.toast='';render()},2800)};
@@ -102,8 +104,11 @@ else if(a==='bid'||a==='prof')S.sheet={t:a,id:v};
 else if(a==='payq')S.sheet={t:'pay',id:v};
 else if(a==='addl')S.sheet={t:'add'};
 else if(a==='rolef'){readForm();S.f.role=v;S.err=''}
+else if(a==='tologin'){readForm();S.err='';S.otp='';S.scr='login'}
+else if(a==='tosignup'){S.err='';S.scr='signup'}
+else if(a==='login'){const ph=$('#l-phone').value.slice(0,16);S.f.phone=ph;S.remember=$('#l-rem').checked;S.err='';const r=await api('/auth/request-otp',{body:{phone:ph,login:true}});S.otp=r.devCode||'';S.scr='otp'}
 else if(a==='create'){readForm();S.err='';const r=await api('/auth/request-otp',{body:{name:S.f.name,phone:S.f.phone,county:S.f.loc,language:S.f.lang,role:S.f.role}});S.otp=r.devCode||'';S.scr='otp'}
-else if(a==='verify'){S.err='';try{const r=await api('/auth/verify',{body:{phone:S.f.phone,code:$('#otp').value}});S.token=r.token;localStorage.setItem('agrochain_token',r.token);S.user=r.user;S.role=r.user.role;S.scr='app';S.tab='home';S.otp='';await sync()}catch(e){S.err=e.message;if(e.status===429)S.scr='signup'}}
+else if(a==='verify'){S.err='';try{const r=await api('/auth/verify',{body:{phone:S.f.phone,code:$('#otp').value,remember:S.remember}});S.token=r.token;localStorage.removeItem('agrochain_token');sessionStorage.removeItem('agrochain_token');(S.remember?localStorage:sessionStorage).setItem('agrochain_token',r.token);localStorage.setItem('agrochain_seen','1');localStorage.setItem('agrochain_phone',S.f.phone);S.user=r.user;S.role=r.user.role;S.scr='app';S.tab='home';S.otp='';await sync()}catch(e){S.err=e.message;if(e.status===429)S.scr='signup'}}
 else if(a==='submit'){await api('/bids',{body:{listing_id:Number(v),kg:Number($('#bk').value),price:Number($('#bp').value)}});await sync();S.sheet=null;S.tab='bids';S.sub=null;busy=false;return toast('Bid sent to the farmer.')}
 else if(a==='facc'){await api('/bids/'+v+'/accept',{body:{}});await sync();busy=false;return toast('Bid accepted. The payment is locked in the smart contract.')}
 else if(a==='paynow'){await api('/bids/'+v+'/confirm-delivery',{body:{}});await sync();S.sheet=null;busy=false;return toast('Paid. The farmer receives the money now.')}
@@ -116,7 +121,7 @@ else if(a==='uclose')S.us=null;
 else if(a==='logout')return signOut();
 }catch(e){
 if(e.status===401&&S.user){return signOut()}
-if(a==='create'||a==='verify')S.err=e.message;
+if(a==='create'||a==='verify'||a==='login')S.err=e.message;
 else if($('#be')){$('#be').textContent=e.message;busy=false;return}
 else{busy=false;return toast(e.message)}
 }
