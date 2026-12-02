@@ -77,7 +77,7 @@ function verifyLedger() {
   return { ok: true, length: db.prepare('SELECT COUNT(*) c FROM ledger').get().c };
 }
 const listingRows = () => db.prepare(`
-  SELECT l.id, l.crop, l.kg, l.grade, u.name AS farmer, u.county, l.distance_km AS km, l.min_price AS min, l.expires_at,
+  SELECT l.id, l.farmer_id AS fid, l.crop, l.kg, l.grade, u.name AS farmer, u.county, l.distance_km AS km, l.min_price AS min, l.expires_at,
     (SELECT COUNT(*) FROM bids b WHERE b.listing_id = l.id) AS bids
   FROM listings l JOIN users u ON u.id = l.farmer_id WHERE l.kg > 0 AND l.expires_at > ? ORDER BY l.id`).all(Date.now())
   .map(({ expires_at, ...r }) => ({ ...r, days: Math.max(1, Math.ceil((expires_at - Date.now()) / 86400000)) }));
@@ -281,13 +281,18 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
   res.status(500).json({ error: 'Something went wrong. Try again.' });
 });
 
-/* ---------- starter data (development only) ---------- */
+/* ---------- starter marketplace (seeded into an empty database; set SEED=false to skip) ---------- */
 function seed() {
-  if (PROD || db.prepare('SELECT COUNT(*) c FROM users').get().c) return;
+  if (process.env.SEED === 'false' || db.prepare('SELECT COUNT(*) c FROM users').get().c) return;
+  // Starter farmers use non-dialable placeholder phones, so nobody can sign in as them.
   const farmers = [
-    ['0700000001', 'Amara Diallo', 'Nyandarua', 'Tomatoes', 120, 'A', 80, 18, 3],
-    ['0700000002', 'John Kamau', 'Trans Nzoia', 'Maize', 200, 'B', 55, 31, 2],
-    ['0700000003', 'Mary Wanjiku', 'Nakuru', 'Onions', 80, 'A', 65, 44, 4]];
+    ['seed-1', 'Amara Diallo', 'Nyandarua', 'Tomatoes', 120, 'A', 80, 18, 3],
+    ['seed-2', 'John Kamau', 'Trans Nzoia', 'Maize', 200, 'B', 55, 31, 2],
+    ['seed-3', 'Mary Wanjiku', 'Nakuru', 'Onions', 80, 'A', 65, 44, 4],
+    ['seed-4', 'Wanjiru Farm', 'Nakuru', 'Beans', 300, 'A', 120, 44, 5],
+    ['seed-5', 'Mwangi Growers', 'Nyandarua', 'Potatoes', 800, 'B', 90, 35, 4],
+    ['seed-6', 'Njeri Farm', 'Murang\u2019a', 'Carrots', 350, 'A', 60, 28, 3],
+    ['seed-7', 'Kinoti Orchard', 'Meru', 'Mangoes', 200, 'A', 110, 60, 5]];
   db.transaction(() => {
     for (const [phone, name, county, crop, kg, grade, min, km, days] of farmers) {
       const id = db.prepare('INSERT INTO users(phone,name,county,role,verified,created_at) VALUES(?,?,?,?,1,?)').run(phone, name, county, 'farmer', now()).lastInsertRowid;
