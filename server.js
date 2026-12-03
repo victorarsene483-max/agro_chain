@@ -11,10 +11,9 @@ const { DatabaseSync } = require('node:sqlite'); // built into Node 22.13+, no n
 const PROD = process.env.NODE_ENV === 'production';
 const SECRET = process.env.JWT_SECRET || (PROD ? null : 'dev-only-secret-change-me');
 if (!SECRET) { console.error('JWT_SECRET must be set in production.'); process.exit(1); }
-const DEV_OTP = process.env.DEV_OTP ? process.env.DEV_OTP === 'true' : !PROD; // returns the OTP in the API response
+const MIN_PASSWORD = 6; // minimum password length (no other rules, so it stays easy to remember)
 const PORT = process.env.PORT || 3000;
 const USSD_TOKEN = process.env.USSD_TOKEN || '';
-const SMS_READY = !!(process.env.AT_USERNAME && process.env.AT_API_KEY); // Africa's Talking credentials
 
 /* ---------- database ---------- */
 const db = new DatabaseSync(process.env.DB_FILE || path.join(__dirname, 'agrochain.db'));
@@ -26,8 +25,7 @@ db.transaction = fn => (...args) => {
 };
 db.exec(`
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, phone TEXT UNIQUE NOT NULL, name TEXT NOT NULL, county TEXT NOT NULL,
-  language TEXT NOT NULL DEFAULT 'English', role TEXT NOT NULL CHECK(role IN('buyer','farmer')), verified INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS otps(phone TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, sent_at INTEGER NOT NULL);
+  language TEXT NOT NULL DEFAULT 'English', role TEXT NOT NULL CHECK(role IN('buyer','farmer')), verified INTEGER NOT NULL DEFAULT 0, password_hash TEXT, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS listings(id INTEGER PRIMARY KEY, farmer_id INTEGER NOT NULL REFERENCES users(id), crop TEXT NOT NULL,
   kg INTEGER NOT NULL CHECK(kg>=0), grade TEXT NOT NULL, min_price INTEGER NOT NULL CHECK(min_price>0), distance_km INTEGER NOT NULL DEFAULT 10,
   expires_at INTEGER NOT NULL, created_at TEXT NOT NULL);
@@ -37,6 +35,8 @@ CREATE TABLE IF NOT EXISTS wallets(user_id INTEGER PRIMARY KEY REFERENCES users(
 CREATE TABLE IF NOT EXISTS receipts(id INTEGER PRIMARY KEY, bid_id INTEGER UNIQUE NOT NULL REFERENCES bids(id), code TEXT NOT NULL, total INTEGER NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS ledger(n INTEGER PRIMARY KEY, type TEXT NOT NULL, data TEXT NOT NULL, ts TEXT NOT NULL, prev TEXT NOT NULL, hash TEXT NOT NULL);
 `);
+if (!db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name='password_hash'").get()) db.exec('ALTER TABLE users ADD COLUMN password_hash TEXT'); // upgrade older databases
+db.exec('DROP TABLE IF EXISTS otps');
 
 /* ---------- helpers ---------- */
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
@@ -49,16 +49,16 @@ const int = (v, min, max) => { const n = Number(v); return Number.isInteger(n) &
 const kes = n => 'KSh ' + Number(n).toLocaleString('en-KE');
 const maskPhone = p => p.slice(0, 2) + '•• ••• ' + p.slice(-3);
 const pub = u => ({ id: u.id, name: u.name, phone: u.phone, county: u.county, role: u.role, language: u.language });
-async function sendSms(phone, msg) {
-  if (!SMS_READY) { console.log(`[sms] to ${maskPhone(phone)}: ${PROD ? '(hidden)' : msg}`); return; }
-  const host = process.env.AT_USERNAME === 'sandbox' ? 'api.sandbox.africastalking.com' : 'api.africastalking.com';
-  const r = await fetch(`https://${host}/version1/messaging`, {
-    method: 'POST',
-    headers: { apiKey: process.env.AT_API_KEY, Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ username: process.env.AT_USERNAME, to: '+254' + phone.slice(1), message: msg })
-  });
-  if (!r.ok) { console.error('SMS provider error', r.status); throw new HttpError(502, 'We could not send the SMS. Please try again.'); }
-}
+const hashPassword = pw => { const salt = crypto.randomBytes(16); return salt.toString('hex') + ':' + crypto.scryptSync(pw, salt, 64).toString('hex'); };
+const checkPassword = (pw, stored) => {
+  if (!stored) return false;
+  const [salt, hash] = stored.split(':');
+  const a = crypto.scryptSync(pw, Buffer.from(salt, 'hex'), 64), b = Buffer.from(hash, 'hex');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+};
+const DUMMY_HASH = hashPassword('not-a-real-password'); // keeps sign-in timing the same for unknown numbers
+const signToken = (u, remember) => jwt.sign({ sub: u.id }, SECRET, { expiresIn: remember ? '30d' : '8h' });
+const fails = new Map(); // phone -> { n, until }: temporary lock after repeated wrong passwords
 
 /** Append a block to the hash-chained ledger. Call inside a transaction. */
 function addBlock(type, data) {
@@ -110,45 +110,42 @@ function auth(req, res, next) {
 }
 const only = role => (req, res, next) => req.user.role === role ? next() : res.status(403).json({ error: `This action is for ${role} accounts.` });
 
-/* ---------- auth (phone + one-time code) ---------- */
-app.post('/api/auth/request-otp', authLimiter, wrap(async (req, res) => {
+/* ---------- auth (phone number + password) ---------- */
+app.post('/api/auth/register', authLimiter, wrap((req, res) => {
   const phone = normPhone(req.body.phone);
   if (!phoneOk(phone)) throw new HttpError(400, 'Use a Kenyan number, for example 0712 345 678.');
-  if (!DEV_OTP && !SMS_READY) throw new HttpError(503, 'SMS verification is not set up on this server yet.');
-  const prior = db.prepare('SELECT sent_at FROM otps WHERE phone=?').get(phone);
-  if (prior && Date.now() - prior.sent_at < 30000) throw new HttpError(429, 'Wait 30 seconds before asking for another code.');
-  const exists = db.prepare('SELECT id FROM users WHERE phone=?').get(phone);
-  if (req.body.login && !exists) throw new HttpError(404, 'No account found for this number. Create one first.');
-  if (!exists) {
-    const name = clean(req.body.name), county = clean(req.body.county);
-    if (name.length < 2) throw new HttpError(400, 'Enter your business or buyer name.');
-    if (county.length < 2) throw new HttpError(400, 'Enter your location.');
-    const language = req.body.language === 'Kiswahili' ? 'Kiswahili' : 'English';
-    const role = req.body.role === 'farmer' ? 'farmer' : 'buyer';
-    db.transaction(() => {
-      const id = db.prepare('INSERT INTO users(phone,name,county,language,role,created_at) VALUES(?,?,?,?,?,?)').run(phone, name, county, language, role, now()).lastInsertRowid;
-      db.prepare('INSERT INTO wallets(user_id) VALUES(?)').run(id);
-    })();
-  }
-  const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
-  db.prepare('INSERT OR REPLACE INTO otps(phone,code_hash,expires_at,attempts,sent_at) VALUES(?,?,?,0,?)').run(phone, sha(code + phone), Date.now() + 5 * 60000, Date.now());
-  try { await sendSms(phone, `Your AgroChain code is ${code}`); } catch (e) { db.prepare('DELETE FROM otps WHERE phone=?').run(phone); throw e; }
-  res.json({ ok: true, ...(DEV_OTP ? { devCode: code } : {}) });
+  const name = clean(req.body.name), county = clean(req.body.county), pw = String(req.body.password || '');
+  if (name.length < 2) throw new HttpError(400, 'Enter your business or buyer name.');
+  if (county.length < 2) throw new HttpError(400, 'Enter your location.');
+  if (pw.length < MIN_PASSWORD || pw.length > 72) throw new HttpError(400, `Choose a password of at least ${MIN_PASSWORD} characters.`);
+  if (db.prepare('SELECT id FROM users WHERE phone=?').get(phone)) throw new HttpError(409, 'An account with this number already exists. Sign in instead.');
+  const language = req.body.language === 'Kiswahili' ? 'Kiswahili' : 'English';
+  const role = req.body.role === 'farmer' ? 'farmer' : 'buyer';
+  const id = db.transaction(() => {
+    const id = Number(db.prepare('INSERT INTO users(phone,name,county,language,role,verified,password_hash,created_at) VALUES(?,?,?,?,?,1,?,?)')
+      .run(phone, name, county, language, role, hashPassword(pw), now()).lastInsertRowid);
+    db.prepare('INSERT INTO wallets(user_id) VALUES(?)').run(id);
+    return id;
+  })();
+  const u = db.prepare('SELECT * FROM users WHERE id=?').get(id);
+  res.status(201).json({ token: signToken(u, req.body.remember), user: pub(u) });
 }));
 
-app.post('/api/auth/verify', authLimiter, wrap((req, res) => {
-  const phone = normPhone(req.body.phone), code = String(req.body.code || '');
-  const o = db.prepare('SELECT * FROM otps WHERE phone=?').get(phone);
-  if (!o || o.expires_at < Date.now()) throw new HttpError(400, 'Code expired. Request a new one.');
-  if (o.attempts >= 3) { db.prepare('DELETE FROM otps WHERE phone=?').run(phone); throw new HttpError(429, 'Too many wrong codes. Request a new one.'); }
-  if (!crypto.timingSafeEqual(Buffer.from(sha(code + phone)), Buffer.from(o.code_hash))) {
-    db.prepare('UPDATE otps SET attempts=attempts+1 WHERE phone=?').run(phone);
-    throw new HttpError(400, 'Wrong code. Try again.');
+app.post('/api/auth/login', authLimiter, wrap((req, res) => {
+  const phone = normPhone(req.body.phone), pw = String(req.body.password || '').slice(0, 200);
+  const f = fails.get(phone);
+  if (f && f.until > Date.now()) throw new HttpError(429, 'Too many wrong attempts. Try again in a few minutes.');
+  const u = phoneOk(phone) ? db.prepare('SELECT * FROM users WHERE phone=? AND verified=1').get(phone) : null;
+  const ok = checkPassword(pw, u ? u.password_hash : DUMMY_HASH);
+  if (!u || !ok) {
+    if (phoneOk(phone)) {
+      const n = (f ? f.n : 0) + 1;
+      fails.set(phone, n >= 5 ? { n: 0, until: Date.now() + 15 * 60000 } : { n, until: 0 });
+    }
+    throw new HttpError(401, 'Incorrect phone number or password.');
   }
-  db.prepare('DELETE FROM otps WHERE phone=?').run(phone);
-  const u = db.prepare('SELECT * FROM users WHERE phone=?').get(phone);
-  db.prepare('UPDATE users SET verified=1 WHERE id=?').run(u.id);
-  res.json({ token: jwt.sign({ sub: u.id }, SECRET, { expiresIn: req.body.remember ? '30d' : '8h' }), user: pub(u) });
+  fails.delete(phone);
+  res.json({ token: signToken(u, req.body.remember), user: pub(u) });
 }));
 
 /* ---------- profile, listings ---------- */

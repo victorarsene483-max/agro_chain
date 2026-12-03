@@ -1,7 +1,7 @@
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const K=n=>'KSh '+Number(n).toLocaleString('en-KE');
-const S={role:'buyer',chain:[],us:null,scr:'signup',tab:'home',sub:null,q:'',cat:'All',sheet:null,toast:'',err:'',f:{name:'',phone:'',loc:'',lang:'English',role:'buyer'},user:null,otp:'',tries:0,pc:'Tomatoes',spent:0,wallet:0,token:'',paid:[],
+const S={role:'buyer',chain:[],us:null,scr:'signup',tab:'home',sub:null,q:'',cat:'All',sheet:null,toast:'',err:'',f:{name:'',phone:'',loc:'',lang:'English',role:'buyer',pass:''},user:null,otp:'',tries:0,pc:'Tomatoes',spent:0,wallet:0,token:'',paid:[],
 listings:[{id:1,crop:'Tomatoes',kg:120,grade:'A',farmer:'Amara Diallo',county:'Nyandarua',km:18,min:80,bids:2,days:3},
 {id:2,crop:'Maize',kg:200,grade:'B',farmer:'John Kamau',county:'Trans Nzoia',km:31,min:55,bids:1,days:2},
 {id:3,crop:'Onions',kg:80,grade:'A',farmer:'Mary Wanjiku',county:'Nakuru',km:44,min:65,bids:0,days:4}],
@@ -27,19 +27,14 @@ return `<nav class="n" aria-label="Main">${T.map(t=>`<button class="${S.tab===t[
 const fld=(l,id,v,p,t)=>`<label>${l}<input class="in" id="${id}" value="${esc(v)}" placeholder="${p||''}" type="${t||'text'}" autocomplete="off"></label>`;
 
 function signup(){return `${hd('Create buyer account','Phone-first access for shops and households')}<div class="b">
-${fld('Business or buyer name','f-name',S.f.name,'FreshKart Nairobi')}${fld('Phone number','f-phone',S.f.phone,'+254 712 345 678','tel')}${fld('Location','f-loc',S.f.loc,'Nairobi CBD')}
+${fld('Business or buyer name','f-name',S.f.name,'FreshKart Nairobi')}${fld('Phone number','f-phone',S.f.phone,'+254 712 345 678','tel')}${fld('Password','f-pass',S.f.pass,'At least 6 characters','password')}<label style="flex-direction:row;align-items:center;gap:10px;font-weight:500"><input type="checkbox" id="showpw" style="width:20px;height:20px"> Show password</label>${fld('Location','f-loc',S.f.loc,'Nairobi CBD')}
 <label>Preferred language<select class="in" id="f-lang"><option${S.f.lang==='English'?' selected':''}>English</option><option${S.f.lang==='Kiswahili'?' selected':''}>Kiswahili</option></select></label>
 <div class="r"><button class="bt ${S.f.role==='farmer'?'':'f'} s" style="border-radius:20px" data-a="rolef" data-v="buyer">Buyer account</button><button class="bt ${S.f.role==='farmer'?'f':''} s" style="border-radius:20px" data-a="rolef" data-v="farmer">Farmer account</button></div>
 ${S.err?`<p class="er" role="alert">${S.err}</p>`:''}<div style="flex:1"></div>
 <button class="bt f" style="flex:none;min-height:52px" data-a="create">Create ${S.f.role} account</button>
-<p class="m" style="text-align:center">No email required. OTP is sent to your phone to finish verification.</p><button class="bt s" style="flex:none" data-a="tologin">I already have an account</button></div>`}
+<p class="m" style="text-align:center">No email required. Sign in with your phone number and password.</p><button class="bt s" style="flex:none" data-a="tologin">I already have an account</button></div>`}
 
-function otp(){return `${hd('Verify your phone','Enter the 6-digit code')}<div class="b">
-${S.otp?`<div class="c ok"><b>Message from AgroChain</b><span class="m" style="color:var(--tx)">Your verification code is <b>${S.otp}</b>. Do not share it with anyone.</span></div>`:'<p class="m">We sent a code to your phone by SMS.</p>'}
-<input class="in pin" id="otp" inputmode="numeric" maxlength="6" aria-label="Verification code">${S.err?`<p class="er" role="alert">${S.err}</p>`:''}
-<button class="bt f" style="flex:none;min-height:52px" data-a="verify">Verify and continue</button><button class="bt s" style="flex:none" data-a="tologin">Use a different number</button></div>`}
-
-function login(){return `${hd('Sign in','Welcome back')}<div class="b">${fld('Phone number','l-phone',S.f.phone,'0712 345 678','tel')}<label style="flex-direction:row;align-items:center;gap:10px;font-weight:500"><input type="checkbox" id="l-rem" ${S.remember?'checked':''} style="width:20px;height:20px"> Keep me signed in on this device</label>${S.err?`<p class="er" role="alert">${S.err}</p>`:''}<div style="flex:1"></div><button class="bt f" style="flex:none;min-height:52px" data-a="login">Send verification code</button><button class="bt" style="flex:none" data-a="tosignup">Create a new account</button></div>`}
+function login(){return `${hd('Sign in','Welcome back')}<div class="b">${fld('Phone number','l-phone',S.f.phone,'0712 345 678','tel')}${fld('Password','l-pass','','Your password','password')}<label style="flex-direction:row;align-items:center;gap:10px;font-weight:500"><input type="checkbox" id="showpw" style="width:20px;height:20px"> Show password</label><label style="flex-direction:row;align-items:center;gap:10px;font-weight:500"><input type="checkbox" id="l-rem" ${S.remember?'checked':''} style="width:20px;height:20px"> Keep me signed in on this device</label>${S.err?`<p class="er" role="alert">${S.err}</p>`:''}<div style="flex:1"></div><button class="bt f" style="flex:none;min-height:52px" data-a="login">Sign in</button><button class="bt" style="flex:none" data-a="tosignup">Create a new account</button></div>`}
 const stat=(n,l)=>`<div class="c st"><b>${n}</b><span class="m">${l}</span></div>`;
 function home(){const sp=S.spent>=1000?'KSh '+(Math.round(S.spent/100)/10)+'k':K(S.spent);const a=accepted()[0];
 const ini=S.user.name.split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase();
@@ -84,14 +79,15 @@ if(s.t==='add'){h=`<h2>Add listing</h2><label>Crop<input class="in" id="ac" maxl
 return `<div class="ov" data-a="close"><div class="sh" role="dialog">${h}</div></div>`}
 
 function render(){const a=$('#app');let h='';
-if(S.scr==='signup')h=signup();else if(S.scr==='login')h=login();else if(S.scr==='otp')h=otp();else{
+if(S.scr==='signup')h=signup();else if(S.scr==='login')h=login();else{
 const f=S.role==='farmer';const v=S.sub?{price,delivery,ledger}[S.sub]():f?fdash():{home,browse,farmers,bids,pay}[S.tab]();h=topBar()+v+(f?'':nav())+sheet()}
 a.innerHTML=h+(S.us?ussdUI():'')+(S.toast?`<div class="toast" role="status">${S.toast}</div>`:'')}
 let tt;const toast=m=>{S.toast=m;render();clearTimeout(tt);tt=setTimeout(()=>{S.toast='';render()},2800)};
 
 /* ---------- actions ---------- */
-function readForm(){const g=i=>($(i)?$(i).value:'');if($('#f-name'))S.f={...S.f,name:clean(g('#f-name')),phone:g('#f-phone').slice(0,16),loc:clean(g('#f-loc')),lang:g('#f-lang')||S.f.lang}}
+function readForm(){const g=i=>($(i)?$(i).value:'');if($('#f-name'))S.f={...S.f,name:clean(g('#f-name')),phone:g('#f-phone').slice(0,16),loc:clean(g('#f-loc')),lang:g('#f-lang')||S.f.lang,pass:g('#f-pass')}}
 async function ussdCall(){const u=S.us;const r=await fetch('/api/ussd',{method:'POST',body:new URLSearchParams({sessionId:'web',serviceCode:'ussd',phoneNumber:S.user.phone,text:u.ans.join('*')})});const t=await r.text();u.end=t.startsWith('END');u.text=t.replace(/^(CON|END) /,'')}
+async function enter(r,remember){S.token=r.token;localStorage.removeItem('agrochain_token');sessionStorage.removeItem('agrochain_token');(remember?localStorage:sessionStorage).setItem('agrochain_token',r.token);localStorage.setItem('agrochain_seen','1');localStorage.setItem('agrochain_phone',S.f.phone);S.f.pass='';S.user=r.user;S.role=r.user.role;S.scr='app';S.tab='home';await sync()}
 let busy=false;
 async function act(a,v){
 if(busy)return;busy=true;
@@ -106,11 +102,10 @@ else if(a==='bid'||a==='prof')S.sheet={t:a,id:v};
 else if(a==='payq')S.sheet={t:'pay',id:v};
 else if(a==='addl')S.sheet={t:'add'};
 else if(a==='rolef'){readForm();S.f.role=v;S.err=''}
-else if(a==='tologin'){readForm();S.err='';S.otp='';S.scr='login'}
+else if(a==='tologin'){readForm();S.err='';S.scr='login'}
 else if(a==='tosignup'){S.err='';S.scr='signup'}
-else if(a==='login'){const ph=$('#l-phone').value.slice(0,16);S.f.phone=ph;S.remember=$('#l-rem').checked;S.err='';const r=await api('/auth/request-otp',{body:{phone:ph,login:true}});S.otp=r.devCode||'';S.scr='otp'}
-else if(a==='create'){readForm();S.err='';const r=await api('/auth/request-otp',{body:{name:S.f.name,phone:S.f.phone,county:S.f.loc,language:S.f.lang,role:S.f.role}});S.otp=r.devCode||'';S.scr='otp'}
-else if(a==='verify'){S.err='';try{const r=await api('/auth/verify',{body:{phone:S.f.phone,code:$('#otp').value,remember:S.remember}});S.token=r.token;localStorage.removeItem('agrochain_token');sessionStorage.removeItem('agrochain_token');(S.remember?localStorage:sessionStorage).setItem('agrochain_token',r.token);localStorage.setItem('agrochain_seen','1');localStorage.setItem('agrochain_phone',S.f.phone);S.user=r.user;S.role=r.user.role;S.scr='app';S.tab='home';S.otp='';await sync()}catch(e){S.err=e.message;if(e.status===429)S.scr='signup'}}
+else if(a==='create'){readForm();S.err='';const r=await api('/auth/register',{body:{name:S.f.name,phone:S.f.phone,county:S.f.loc,language:S.f.lang,role:S.f.role,password:S.f.pass,remember:true}});S.remember=true;await enter(r,true)}
+else if(a==='login'){const ph=$('#l-phone').value.slice(0,16);S.f.phone=ph;S.remember=$('#l-rem').checked;S.err='';const r=await api('/auth/login',{body:{phone:ph,password:$('#l-pass').value,remember:S.remember}});await enter(r,S.remember)}
 else if(a==='submit'){await api('/bids',{body:{listing_id:Number(v),kg:Number($('#bk').value),price:Number($('#bp').value)}});await sync();S.sheet=null;S.tab='bids';S.sub=null;busy=false;return toast('Bid sent to the farmer.')}
 else if(a==='facc'){await api('/bids/'+v+'/accept',{body:{}});await sync();busy=false;return toast('Bid accepted. The payment is locked in the smart contract.')}
 else if(a==='paynow'){await api('/bids/'+v+'/confirm-delivery',{body:{}});await sync();S.sheet=null;busy=false;return toast('Paid. The farmer receives the money now.')}
@@ -123,7 +118,7 @@ else if(a==='uclose')S.us=null;
 else if(a==='logout')return signOut();
 }catch(e){
 if(e.status===401&&S.user){return signOut()}
-if(a==='create'||a==='verify'||a==='login')S.err=e.message;
+if(a==='create'||a==='login')S.err=e.message;
 else if($('#be')){$('#be').textContent=e.message;busy=false;return}
 else{busy=false;return toast(e.message)}
 }
@@ -133,5 +128,7 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!
 document.addEventListener('input',e=>{const t=e.target;
 if(t.id==='q'){S.q=t.value.slice(0,40);$('#list').innerHTML=listHtml()}
 if(t.classList.contains('bi')){t.value=t.value.replace(/\D/g,'');$('#bt').textContent=K((Number($('#bk').value)||0)*(Number($('#bp').value)||0))}});
+document.addEventListener('change',e=>{if(e.target.id==='showpw'){const t=e.target.checked?'text':'password';document.querySelectorAll('#l-pass,#f-pass').forEach(i=>i.type=t)}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&/^(l|f)-/.test(e.target.id||'')){const b=document.querySelector('[data-a="login"],[data-a="create"]');if(b)b.click()}});
 render();
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
